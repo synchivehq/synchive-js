@@ -125,7 +125,11 @@ synchive.onAuthStateChange(({ user }, event) => {
 try {
   const permissions = await synchive.getPermissions();
   const users = await synchive.listAppUsers({ top: 20 });
-  // Assigning Roles requires EDIT permission.
+  const draft = await synchive.createAppUser({ email: "alex@example.com" });
+  await synchive.inviteAppUser(draft.hiveId, {
+    registrationPageUrl: "https://example.com/sign-up",
+  });
+  // Assigning Roles requires managed Roles and EDIT permission.
   await synchive.assignAppUserRole(accountHiveId, roleId);
 } catch (error) {
   console.error("User management failed:", error);
@@ -219,9 +223,14 @@ try {
 
 Requires SyncHive Roles to be enabled. Viewing users and assignments requires `VIEW` or `EDIT` permission; making changes requires `EDIT` permission.
 
+- `createAppUser(input: AppUserCreate): Promise<AppUser>`
+- `inviteAppUser(accountHiveId: string, invitation: AppUserInvitation): Promise<AppUser>`
 - `listAppUsers(params?: AppUserListParams): Promise<AppUserCollection>`
 - `getAppUser(accountHiveId: string): Promise<AppUser>`
 - `updateAppUser(accountHiveId: string, update: { status: "ENABLED" | "DISABLED" }): Promise<AppUser>`
+- `enableAppUser(accountHiveId: string): Promise<AppUser>`
+- `disableAppUser(accountHiveId: string): Promise<AppUser>`
+- `removeAppUser(accountHiveId: string): Promise<AppUser>`
 - `deleteAppUser(accountHiveId: string): Promise<void>`
 - `assignAppUserRole(accountHiveId: string, roleId: number): Promise<SyncHiveRoleAssignment>`
 - `removeAppUserRole(accountHiveId: string, roleId: number): Promise<void>`
@@ -235,7 +244,7 @@ Requires SyncHive Roles to be enabled. Viewing users and assignments requires `V
 - Password sign-in and token refresh automatically include your configured publishable key to identify the app.
 - `signUpWithPassword()`, `resendVerification()`, `requestPasswordReset()` and `requestEmailChange()` throw a `SyncHiveAuthError` with `code` `invalid_redirect` if `verificationPageUrl` or `passwordResetPageUrl` isn't one of your app's allowed App URLs in SyncHive.
 - `signInWithPassword()` throws a `SyncHiveAuthError` with `code` `account_email_not_verified` if the user hasn't confirmed their email yet.
-- `signUpWithPassword()` emails a link to `verificationPageUrl` with `sh_verification_token` added to the query. It doesn't sign the user in. It throws a `SyncHiveAuthError` with `code` `email_already_in_use` if the email already has an account, including one awaiting verification, or `invalid_password` if the password doesn't meet the password policy.
+- `signUpWithPassword()` emails a link to `verificationPageUrl` with `sh_verification_token` added to the query. It doesn't sign the user in. It reuses an invited account or, when self-registration is open, a draft. A `SyncHiveAuthError` can indicate `invitation_required`, `email_already_in_use` or `invalid_password`.
 - `completeRegistration()` takes the `sh_verification_token` query parameter from the verification email link, and signs the user in. When the user confirms in the same browser they signed up in, the SDK proves the sign-up for them. Otherwise it throws `registration_password_required`: ask for the password they signed up with and call it again with `password`. A wrong password throws `incorrect_password`, a link replaced by a newer one throws `superseded_verification_link`, and a used, expired or unknown link throws `invalid_confirmation`.
 - `resendVerification()` emails a new link and makes the previous one stop working. It can be sent once every 60 seconds (`email_request_rate_limited` otherwise).
 - `changePassword()` requires a signed-in user. It throws a `SyncHiveAuthError` with `code` `incorrect_password` if `currentPassword` is wrong, or `invalid_password` if `newPassword` doesn't meet the password policy.
@@ -244,13 +253,16 @@ Requires SyncHive Roles to be enabled. Viewing users and assignments requires `V
 - `getAccount()` fetches current account details (`hiveId`, `email`, `verifiedAt`, `status`); `getCurrentUser()` reads local access-token claims.
 - `requestEmailChange()` requires a signed-in user and their current password. The original email stays active until confirmation. Links are single-use, expire after 24 hours, and can be requested once every 60 seconds.
 - Pass the emailed `sh_email_change_token` to `confirmEmailChange()` while signed in as the same account and App Registration, then remove it from the callback URL. Success signs the user out everywhere; sign in again with the new email.
-- `deleteAccount()` requires the current password and permanently soft-deletes the signed-in account. Success signs the user out everywhere. The retained identity reports `REMOVED`, has no email or role assignments, and cannot be restored. A Hive Admin can also set `status: "REMOVED"` through the management API to perform the same cleanup without the App User password, including for unverified accounts; this clears email, credentials, role memberships and email-change records and revokes sessions and authentication/recovery links while preserving the identity and app data. A Hive Admin can hard-delete the retained identity through the management DELETE endpoint. These email-change/deletion methods throw `SyncHiveAuthError` on HTTP failures.
+- `deleteAccount()` requires the current password, removes the signed-in account and signs the user out everywhere. Email changes and self-removal throw `SyncHiveAuthError` on HTTP failures.
 - `onAuthStateChange()` calls your listener immediately with current state, then again whenever auth state changes.
 - Auth lifecycle event names are exported as SDK types via `AuthStateChangeTrigger`: `"authenticated"` and `"unauthenticated"`.
 - On initial mount, the first emitted event can be either `"authenticated"` or `"unauthenticated"` depending on whether a valid session already exists.
 - `getPermissions()` returns the signed-in user's `appUserManagementPermission` (`NONE`, `VIEW`, or `EDIT`), plus Roles and Policies as `{ id, name }` objects.
-- With SyncHive Roles disabled, `getAccount()` still returns account details and `getPermissions()` returns `NONE` with empty Roles and Policies. User management methods require SyncHive Roles to be enabled. `VIEW` allows viewing users and assignments; `EDIT` allows changes. Protected Roles can only be assigned by their members.
-- `listAppUsers()` includes removed accounts by default in results and count. Use `listAppUsers({ filter: "status ne 'REMOVED'" })` to exclude them before counting and pagination, or `filter: "status eq 'REMOVED'"` to list only removed accounts. Status comparisons support `eq`/`ne` with `ENABLED`, `DISABLED`, `UNVERIFIED` or `REMOVED` (case-sensitive), and can be combined with `contains(email,'text')` using `and`, `or` and parentheses. `getAppUser()` can also retrieve retained removed identities. `AppUser.status` is `ENABLED`, `UNVERIFIED`, `DISABLED`, or `REMOVED`; removed users have `roles: []`. Use `updateAppUser(id, { status: "DISABLED" })` or `{ status: "ENABLED" }` to disable or enable a verified account. Disabling revokes its sessions and outstanding authentication links. Delegated SDK updates cannot enable or disable unverified accounts; verification determines when they become enabled. `updateAppUser()` accepts only `ENABLED` or `DISABLED`; setting `REMOVED` requires the Hive Admin management API. Removed accounts cannot be updated or assigned roles, and `listRoleMembers()` always excludes them. Delegated `deleteAppUser()` retains its existing behavior; hard deletion of retained removed accounts requires a Hive Admin in Connect.
+- With Roles enabled, `VIEW` allows reads and `EDIT` allows changes. Protected Roles require membership. With Roles disabled, standard users have `EDIT` for users only.
+- `createAppUser()` creates a draft. `inviteAppUser()` emails the sign-up link. Resend after 60 seconds.
+- Filter by `DRAFT`, `INVITED`, `UNVERIFIED`, `ENABLED`, `DISABLED` or `REMOVED`. For example, `listAppUsers({ filter: "status ne 'REMOVED'" })` excludes removed users.
+- Only verified users can be enabled or disabled. Disabling revokes sessions and authentication links.
+- `removeAppUser()` returns the removed account. `deleteAppUser()` returns nothing. Both retain the record. Only Hive Admins can permanently delete it in Connect.
 - HTTP failures from `getAccount()`, `getPermissions()` and user management methods throw the exported `SyncHiveManagementError` class, so callers can use `error instanceof SyncHiveManagementError`. It has `status` and optional `title`, `detail`, and `code` fields. Its message uses the response detail, then title, then body text, then a generic message. Authentication failures before the request and network failures propagate their original errors.
 - `update()` returns the updated shape, or `null` after soft deletion. To soft-delete a record, set `isDeleted: true` in the update payload; this requires soft deletion to be enabled on the shape.
 - `uploadFile()` / `downloadFile()` are convenience wrappers: they call `createUploadUrl()` / `createDownloadUrl()` for you, then PUT/fetch the file bytes to/from that URL.

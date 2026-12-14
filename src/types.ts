@@ -66,6 +66,7 @@ export type SyncHiveUser = {
 /** Stable reasons the SyncHive auth service gives for failures. */
 export type SyncHiveAuthErrorCode =
   | "email_already_in_use"
+  | "invitation_required"
   | "invalid_redirect"
   | "invalid_confirmation"
   | "superseded_verification_link"
@@ -132,7 +133,13 @@ export type SyncHivePermissions = {
   policies: SyncHivePermissionPolicy[];
 };
 
-export type SyncHiveAccountStatus = "ENABLED" | "UNVERIFIED" | "DISABLED" | "REMOVED";
+export type SyncHiveAccountStatus =
+  | "DRAFT"
+  | "INVITED"
+  | "UNVERIFIED"
+  | "ENABLED"
+  | "DISABLED"
+  | "REMOVED";
 
 export type SyncHiveAccount = {
   /** Unique ID of the App User account. */
@@ -188,7 +195,7 @@ export type AppUserListParams = {
   /** Number of matching users to skip, default 0. Independent of top. */
   skip?: number;
   /**
-   * Filter by status using eq/ne with ENABLED, DISABLED, UNVERIFIED or REMOVED,
+   * Filter by status using eq/ne with DRAFT, INVITED, UNVERIFIED, ENABLED, DISABLED or REMOVED,
    * or by case-insensitive contains(email,'text'). Combine with and/or and parentheses.
    * Double apostrophes to escape them; email search text is limited to 320 characters.
    * Role-member lists always exclude removed accounts.
@@ -202,7 +209,12 @@ export type AppUserCollection = {
   /** Server-provided next-page URL. The SDK does not fetch it automatically. */
   nextLink?: string;
 };
-/** Delegated updates accept ENABLED or DISABLED; only Hive Admin management can set REMOVED. */
+export type AppUserCreate = { email: string };
+export type AppUserInvitation = {
+  /** The sign-up page linked from the invitation email. */
+  registrationPageUrl: string;
+};
+/** Use removeAppUser() to remove an account. */
 export type AppUserUpdate = { status: "ENABLED" | "DISABLED" };
 export type SyncHiveRoleAssignment = { id: number; name: string };
 

@@ -14,6 +14,8 @@ import type {
   AppUser,
   AppUserCollection,
   AppUserListParams,
+  AppUserCreate,
+  AppUserInvitation,
   AppUserUpdate,
   AppRoleCollection,
   AppRoleListParams,
@@ -258,6 +260,25 @@ export class SyncHiveClient {
     );
   }
 
+  /** Creates a draft without sending an invitation. */
+  async createAppUser(input: AppUserCreate): Promise<AppUser> {
+    return this.managementRequest<AppUser>("/auth-users", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  /** Sends an invitation to a draft user or resends an existing invitation. */
+  async inviteAppUser(
+    accountHiveId: string,
+    invitation: AppUserInvitation,
+  ): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/invite`,
+      { method: "POST", body: JSON.stringify(invitation) },
+    );
+  }
+
   async listAppUsers(params?: AppUserListParams): Promise<AppUserCollection> {
     return this.managementRequest<AppUserCollection>("/auth-users", {}, params);
   }
@@ -283,6 +304,30 @@ export class SyncHiveClient {
     );
   }
 
+  async enableAppUser(accountHiveId: string): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/enable`,
+      { method: "POST" },
+    );
+  }
+
+  /** Disables the account and revokes its sessions and outstanding auth links. */
+  async disableAppUser(accountHiveId: string): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/disable`,
+      { method: "POST" },
+    );
+  }
+
+  /** Removes the account and returns its retained identity. */
+  async removeAppUser(accountHiveId: string): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/remove`,
+      { method: "POST" },
+    );
+  }
+
+  /** Removes the account like removeAppUser(), preserving its identity and returning no data. */
   async deleteAppUser(accountHiveId: string): Promise<void> {
     return this.managementRequest<void>(
       `/auth-users/${encodeURIComponent(accountHiveId)}`,

@@ -34,6 +34,8 @@ export type {
   AppUser,
   AppUserListParams,
   AppUserCollection,
+  AppUserCreate,
+  AppUserInvitation,
   AppUserUpdate,
   SyncHiveRoleAssignment,
   AppManagementRole,
