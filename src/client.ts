@@ -327,14 +327,6 @@ export class SyncHiveClient {
     );
   }
 
-  /** Removes the account like removeAppUser(), preserving its identity and returning no data. */
-  async deleteAppUser(accountHiveId: string): Promise<void> {
-    return this.managementRequest<void>(
-      `/auth-users/${encodeURIComponent(accountHiveId)}`,
-      { method: "DELETE" },
-    );
-  }
-
   /** Adds one assignment idempotently, preserving every other membership. */
   async assignAppUserRole(
     accountHiveId: string,

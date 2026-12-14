@@ -227,7 +227,6 @@ With SyncHive Roles enabled, viewing users and assignments requires `VIEW` or `E
 - `enableAppUser(accountHiveId: string): Promise<AppUser>`
 - `disableAppUser(accountHiveId: string): Promise<AppUser>`
 - `removeAppUser(accountHiveId: string): Promise<AppUser>`
-- `deleteAppUser(accountHiveId: string): Promise<void>`
 - `assignAppUserRole(accountHiveId: string, roleId: number): Promise<SyncHiveRoleAssignment>`
 - `removeAppUserRole(accountHiveId: string, roleId: number): Promise<void>`
 - `listAppRoles(params?: AppRoleListParams): Promise<AppRoleCollection>`
@@ -256,11 +255,16 @@ With SyncHive Roles enabled, viewing users and assignments requires `VIEW` or `E
 - `getPermissions()` returns the signed-in user's `appUserManagementPermission` (`NONE`, `VIEW`, or `EDIT`), plus Roles and Policies as `{ id, name }` objects.
 - With SyncHive Roles disabled, `getAccount()` still returns account details and `getPermissions()` returns `EDIT` with empty Roles and Policies. Standard users can manage App Users. Role management requires SyncHive Roles to be enabled. Protected Roles can only be assigned by their members.
 - `createAppUser({ email })` creates a draft. `inviteAppUser(id, { registrationPageUrl })` emails the sign-up link. Invitations can be resent after 60 seconds.
-- `listAppUsers()` includes removed accounts by default in results and count. Use `listAppUsers({ filter: "status ne 'REMOVED'" })` to exclude them before counting and pagination, or `filter: "status eq 'REMOVED'"` to list only removed accounts. Status comparisons support `eq`/`ne` with `DRAFT`, `INVITED`, `ENABLED`, `DISABLED`, `UNVERIFIED` or `REMOVED` (case-sensitive), and can be combined with `contains(email,'text')` using `and`, `or` and parentheses. `getAppUser()` can also retrieve retained removed identities. `AppUser.status` is `DRAFT`, `INVITED`, `ENABLED`, `UNVERIFIED`, `DISABLED`, or `REMOVED`; removed users have `roles: []`. Use `disableAppUser(id)` or `enableAppUser(id)` to disable or enable a verified account. Disabling revokes its sessions and outstanding authentication links. Delegated SDK updates cannot enable or disable unverified accounts; verification determines when they become enabled. `updateAppUser()` accepts only `ENABLED` or `DISABLED`. Removed accounts cannot be updated or assigned roles, and `listRoleMembers()` always excludes them. `removeAppUser()` returns the removed account. `deleteAppUser()` returns nothing. Both retain the record. Hard deletion of retained removed accounts requires a Hive Admin in Connect.
+- `listAppUsers()` includes removed accounts by default in results and count. Use `listAppUsers({ filter: "status ne 'REMOVED'" })` to exclude them before counting and pagination, or `filter: "status eq 'REMOVED'"` to list only removed accounts. Status comparisons support `eq`/`ne` with `DRAFT`, `INVITED`, `ENABLED`, `DISABLED`, `UNVERIFIED` or `REMOVED` (case-sensitive), and can be combined with `contains(email,'text')` using `and`, `or` and parentheses. `getAppUser()` can also retrieve retained removed identities. `AppUser.status` is `DRAFT`, `INVITED`, `ENABLED`, `UNVERIFIED`, `DISABLED`, or `REMOVED`; removed users have `roles: []`. Use `disableAppUser(id)` or `enableAppUser(id)` to disable or enable a verified account. Disabling revokes its sessions and outstanding authentication links. Delegated SDK updates cannot enable or disable unverified accounts; verification determines when they become enabled. `updateAppUser()` accepts only `ENABLED` or `DISABLED`. Removed accounts cannot be updated or assigned roles, and `listRoleMembers()` always excludes them. `removeAppUser()` retains the record and returns the removed account. Hard deletion of retained removed accounts requires a Hive Admin in Connect.
 - HTTP failures from `getAccount()`, `getPermissions()` and user management methods throw the exported `SyncHiveManagementError` class, so callers can use `error instanceof SyncHiveManagementError`. It has `status` and optional `title`, `detail`, and `code` fields. Its message uses the response detail, then title, then body text, then a generic message. Authentication failures before the request and network failures propagate their original errors.
 - `update()` returns the updated shape, or `null` after soft deletion. To soft-delete a record, set `isDeleted: true` in the update payload; this requires soft deletion to be enabled on the shape.
 - `uploadFile()` / `downloadFile()` are convenience wrappers: they call `createUploadUrl()` / `createDownloadUrl()` for you, then PUT/fetch the file bytes to/from that URL.
 - `createUploadUrl()` / `createDownloadUrl()` are for when you need more control over the file transfer than `uploadFile()` / `downloadFile()` give you — e.g. tracking upload progress via `XMLHttpRequest`'s `upload.onprogress`.
+
+## Upgrading from 2.x to 3.x
+
+- Replace `await synchive.deleteAppUser(id)` with `await synchive.removeAppUser(id)`. It returns an `AppUser` with status `REMOVED` instead of `void`.
+- If you handle every account status explicitly, add `DRAFT` and `INVITED`.
 
 ## Upgrading from 1.x
 

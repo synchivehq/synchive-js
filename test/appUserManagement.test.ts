@@ -78,11 +78,11 @@ const operations: Operation[] = [
     contentType: "application/merge-patch+json",
   },
   {
-    name: "deleteAppUser",
-    run: (client) => client.deleteAppUser(accountId),
-    url: `${API}/auth-users/${encodedAccountId}`,
-    method: "DELETE",
-    result: undefined,
+    name: "removeAppUser",
+    run: (client) => client.removeAppUser(accountId),
+    url: `${API}/auth-users/${encodedAccountId}/remove`,
+    method: "POST",
+    result: { ...user, status: "REMOVED" },
   },
   {
     name: "assignAppUserRole",
