@@ -261,11 +261,6 @@ With SyncHive Roles enabled, viewing users and assignments requires `VIEW` or `E
 - `uploadFile()` / `downloadFile()` are convenience wrappers: they call `createUploadUrl()` / `createDownloadUrl()` for you, then PUT/fetch the file bytes to/from that URL.
 - `createUploadUrl()` / `createDownloadUrl()` are for when you need more control over the file transfer than `uploadFile()` / `downloadFile()` give you — e.g. tracking upload progress via `XMLHttpRequest`'s `upload.onprogress`.
 
-## Upgrading from 2.x to 3.x
-
-- Replace `await synchive.deleteAppUser(id)` with `await synchive.removeAppUser(id)`. It returns an `AppUser` with status `REMOVED` instead of `void`.
-- If you handle every account status explicitly, add `DRAFT` and `INVITED`.
-
 ## Upgrading from 1.x
 
 - 2.x requires a V2 publishable key (`sh_publishable_v2_...`). V1 keys throw an error.

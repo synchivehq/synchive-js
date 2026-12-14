@@ -327,6 +327,14 @@ export class SyncHiveClient {
     );
   }
 
+  /** @deprecated Use removeAppUser() instead. Both methods retain the account record. */
+  async deleteAppUser(accountHiveId: string): Promise<void> {
+    return this.managementRequest<void>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}`,
+      { method: "DELETE" },
+    );
+  }
+
   /** Adds one assignment idempotently, preserving every other membership. */
   async assignAppUserRole(
     accountHiveId: string,
