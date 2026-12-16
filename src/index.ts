@@ -11,6 +11,7 @@ export type {
   ListResult,
   SyncHiveAuthError,
   SyncHiveAuthErrorCode,
+  SyncHiveAccountType,
   SyncHiveUser,
   SynchiveClientOptions,
   UploadFileRequest,

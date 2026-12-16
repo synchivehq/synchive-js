@@ -5,6 +5,7 @@ import {
 } from "../publishableKey";
 import type {
   FetchLike,
+  SyncHiveAccountType,
   SyncHiveAuthError,
   SyncHiveUser,
   EmailChangeRequest,
@@ -84,11 +85,13 @@ type Session = {
   /** Milliseconds since the Unix epoch. */
   expiresAt: number;
   claims: Record<string, unknown>;
+  accountType: SyncHiveAccountType;
 };
 
 const REFRESH_MARGIN_SECONDS = 30;
 const PUBLISHABLE_KEY_PATHS = new Set([
   "/sign-in/password",
+  "/sign-in/anonymous",
   "/refresh",
   "/sign-up/password",
   "/verification/resend",
@@ -136,7 +139,23 @@ export class PasswordAuth {
     await this.withSessionLock(async () => {
       const response = await this.authRequest("/sign-in/password", credentials);
       this.setSession(
-        sessionFromTokens(await this.readAuthResponse<Tokens>(response)),
+        sessionFromTokens(
+          await this.readAuthResponse<Tokens>(response),
+          "STANDARD",
+        ),
+      );
+    });
+  }
+
+  /** Creates a new anonymous account on every call and replaces any stored session. */
+  async signInAnonymously(): Promise<void> {
+    await this.withSessionLock(async () => {
+      const response = await this.authRequest("/sign-in/anonymous");
+      this.setSession(
+        sessionFromTokens(
+          await this.readAuthResponse<Tokens>(response),
+          "ANONYMOUS",
+        ),
       );
     });
   }
@@ -185,7 +204,7 @@ export class PasswordAuth {
       });
       const tokens = await this.readAuthResponse<Tokens>(response);
       this.storage.removeItem(this.registrationStorageKey);
-      this.setSession(sessionFromTokens(tokens));
+      this.setSession(sessionFromTokens(tokens, "STANDARD"));
     });
   }
 
@@ -268,7 +287,7 @@ export class PasswordAuth {
     });
   }
 
-  async deleteAccount(request: AccountDeletion): Promise<void> {
+  async deleteAccount(request: AccountDeletion = {}): Promise<void> {
     const session = await this.getAuthenticatedSession();
     await this.withSessionLock(async () => {
       const response = await this.authRequest(
@@ -297,10 +316,14 @@ export class PasswordAuth {
     return toUser(this.readSession());
   }
 
+  /** Sends the access token only when signed in; the server decides what a signed-out request may do. */
   async authorize(headers: Headers): Promise<void> {
-    const session = await this.getAuthenticatedSession();
-    headers.set("Authorization", `Bearer ${session.accessToken}`);
     headers.set("x-PublishableKey", this.publishableKey);
+    const session = await this.getFreshSession();
+    // Leave Authorization out entirely when signed out.
+    if (!session) return;
+    if (secondsUntilExpiry(session) <= 0) throw notAuthenticatedError();
+    headers.set("Authorization", `Bearer ${session.accessToken}`);
   }
 
   onUserChange(listener: (user: SyncHiveUser | null) => void): () => void {
@@ -329,7 +352,9 @@ export class PasswordAuth {
     const stored = this.storage.getItem(this.storageKey);
     if (stored === null) return null;
     try {
-      return JSON.parse(stored) as Session;
+      const session = JSON.parse(stored) as Session;
+      // Sessions stored before anonymous access have no account type.
+      return { ...session, accountType: session.accountType ?? "STANDARD" };
     } catch {
       // Treat an unreadable session as signed out so the app can recover by signing in.
       return null;
@@ -365,9 +390,7 @@ export class PasswordAuth {
   private async getAuthenticatedSession(): Promise<Session> {
     const session = await this.getFreshSession();
     if (!session || secondsUntilExpiry(session) <= 0) {
-      throw new Error(
-        "User is not authenticated. Call signInWithPassword() first.",
-      );
+      throw notAuthenticatedError();
     }
     return session;
   }
@@ -394,7 +417,9 @@ export class PasswordAuth {
       // A sign-in or sign-out while this refresh was in flight wins over its result.
       const current = this.readSession();
       if (current?.refreshToken !== session.refreshToken) return current;
-      return this.setSession(tokens && sessionFromTokens(tokens));
+      return this.setSession(
+        tokens && sessionFromTokens(tokens, session.accountType),
+      );
     }).finally(() => {
       this.refreshPromise = undefined;
     });
@@ -409,7 +434,10 @@ export class PasswordAuth {
       return await action();
     });
     // A failed request must not prevent the next session operation.
-    this.sessionOperation = operation.then(() => undefined, () => undefined);
+    this.sessionOperation = operation.then(
+      () => undefined,
+      () => undefined,
+    );
     return operation;
   }
 
@@ -461,12 +489,22 @@ const secondsUntilExpiry = (session: Session): number =>
 const needsRefresh = (session: Session): boolean =>
   secondsUntilExpiry(session) <= REFRESH_MARGIN_SECONDS;
 
-const sessionFromTokens = (tokens: Tokens): Session => ({
+const sessionFromTokens = (
+  tokens: Tokens,
+  accountType: SyncHiveAccountType,
+): Session => ({
   accessToken: tokens.accessToken,
   refreshToken: tokens.refreshToken,
   expiresAt: Date.now() + tokens.expiresIn * 1000,
   claims: decodeJwtClaims(tokens.accessToken),
+  accountType,
 });
+
+const notAuthenticatedError = (): SyncHiveAuthError =>
+  Object.assign(
+    new Error("User is not authenticated. Call signInWithPassword() first."),
+    { status: 401, code: "not_authenticated" },
+  );
 
 const toUser = (session: Session | null): SyncHiveUser | null => {
   if (!session) return null;
@@ -475,6 +513,7 @@ const toUser = (session: Session | null): SyncHiveUser | null => {
     id: typeof claims.sub === "string" ? claims.sub : "",
     email: typeof claims.email === "string" ? claims.email : undefined,
     name: typeof claims.name === "string" ? claims.name : undefined,
+    accountType: session.accountType,
     claims,
     accessToken: session.accessToken,
     expiresAt: session.expiresAt,

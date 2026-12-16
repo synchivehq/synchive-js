@@ -179,6 +179,11 @@ export class SyncHiveClient {
     await this.auth.signInWithPassword(credentials);
   }
 
+  /** Creates a new anonymous account and signs in as it, replacing any stored session. Every call creates a new account. */
+  async signInAnonymously(): Promise<void> {
+    await this.auth.signInAnonymously();
+  }
+
   /** Registers the user and emails them a link to verificationPageUrl. They aren't signed in until completeRegistration(). */
   async signUpWithPassword(signUp: PasswordSignUp): Promise<void> {
     await this.auth.signUpWithPassword(signUp);
@@ -241,8 +246,8 @@ export class SyncHiveClient {
     return this.auth.confirmEmailChange(completion);
   }
 
-  /** Permanently deletes the signed-in account and signs the user out. */
-  async deleteAccount(request: AccountDeletion): Promise<void> {
+  /** Permanently deletes the signed-in account and signs the user out. Anonymous accounts need no password. */
+  async deleteAccount(request: AccountDeletion = {}): Promise<void> {
     await this.auth.deleteAccount(request);
   }
 
