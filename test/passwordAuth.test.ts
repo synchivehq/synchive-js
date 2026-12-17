@@ -119,6 +119,7 @@ describe("V2 password auth", () => {
       id: "user-1",
       email: "ada@example.com",
       name: "Ada",
+      accountType: "STANDARD",
       claims: {
         sub: "user-1",
         email: "ada@example.com",
@@ -152,17 +153,18 @@ describe("V2 password auth", () => {
     expect(refreshes[0]?.body).toEqual({ refreshToken: "refresh-user-1" });
   });
 
-  it("signs out when the refresh token is rejected", async () => {
-    const { client, events } = createClient({
+  it("signs out when the refresh token is rejected, then sends data requests without a token", async () => {
+    const { client, calls, events } = createClient({
       "/sign-in/password": () => Response.json(tokens({ sub: "user-1" }, 10)),
       "/refresh": () => new Response(null, { status: 401 }),
     });
 
     await client.signInWithPassword({ email: "a@b.c", password: "pw" });
 
-    await expect(client.get("Product", "P1")).rejects.toThrow(
-      "User is not authenticated. Call signInWithPassword() first.",
-    );
+    await client.get("Product", "P1");
+    const request = calls.find((call) => call.url.startsWith(API));
+    expect(request?.headers.has("Authorization")).toBe(false);
+    expect(request?.headers.get("x-PublishableKey")).toBe(v2Key());
     expect(await client.getCurrentUser()).toBeNull();
     expect(events.at(-1)?.isAuthenticated).toBe(false);
   });

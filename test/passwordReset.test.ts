@@ -42,9 +42,10 @@ describe("password change", () => {
 
     await expect(
       client.changePassword({ currentPassword: "old", newPassword: "new" }),
-    ).rejects.toThrow(
-      "User is not authenticated. Call signInWithPassword() first.",
-    );
+    ).rejects.toMatchObject({
+      message: "User is not authenticated. Call signInWithPassword() first.",
+      code: "not_authenticated",
+    });
     expect(authCalls(calls, "/password/change")).toHaveLength(0);
   });
 

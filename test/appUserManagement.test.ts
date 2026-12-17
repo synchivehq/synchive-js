@@ -78,11 +78,11 @@ const operations: Operation[] = [
     contentType: "application/merge-patch+json",
   },
   {
-    name: "deleteAppUser",
-    run: (client) => client.deleteAppUser(accountId),
-    url: `${API}/auth-users/${encodedAccountId}`,
-    method: "DELETE",
-    result: undefined,
+    name: "removeAppUser",
+    run: (client) => client.removeAppUser(accountId),
+    url: `${API}/auth-users/${encodedAccountId}/remove`,
+    method: "POST",
+    result: { ...user, status: "REMOVED" },
   },
   {
     name: "assignAppUserRole",
@@ -271,13 +271,19 @@ describe("management errors", () => {
     });
   });
 
-  it.each(operations)("$name rejects before fetching when signed out", async (operation) => {
-    const { client, calls } = createV2Client({});
+  it.each(operations)("$name sends no token when signed out and surfaces the server's 401", async (operation) => {
+    const { client, calls } = createV2Client({
+      [operation.url]: () => Response.json(
+        { title: "Unauthorized", detail: "The SyncHive access token is invalid or expired." },
+        { status: 401 },
+      ),
+    });
     const error = await operation.run(client).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(SyncHiveManagementError);
-    expect(error).toHaveProperty("message", "User is not authenticated. Call signInWithPassword() first.");
-    expect(calls).toEqual([]);
+    expect(error).toBeInstanceOf(SyncHiveManagementError);
+    expect(error).toMatchObject({ status: 401, title: "Unauthorized" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.has("Authorization")).toBe(false);
+    expect(calls[0]?.headers.get("x-PublishableKey")).toBe(v2Key());
   });
 
   it("exposes server validation failures for invalid paging parameters", async () => {

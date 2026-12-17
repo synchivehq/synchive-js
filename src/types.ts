@@ -50,11 +50,16 @@ export type DownloadedFile = {
   blob: Blob;
 };
 
+/** STANDARD accounts sign in with a password; ANONYMOUS accounts come from signInAnonymously(). */
+export type SyncHiveAccountType = "STANDARD" | "ANONYMOUS";
+
 export type SyncHiveUser = {
   /** The user's ID, from the access token's `sub` claim. */
   id: string;
   email?: string;
   name?: string;
+  /** Recorded by the SDK when the session was created. */
+  accountType: SyncHiveAccountType;
   /** Every claim in the access token. */
   claims: Record<string, unknown>;
   accessToken: string;
@@ -66,6 +71,7 @@ export type SyncHiveUser = {
 /** Stable reasons the SyncHive auth service gives for failures. */
 export type SyncHiveAuthErrorCode =
   | "email_already_in_use"
+  | "invitation_required"
   | "invalid_redirect"
   | "invalid_confirmation"
   | "superseded_verification_link"
@@ -84,6 +90,8 @@ export type SyncHiveAuthErrorCode =
   | "superseded_email_change_link"
   | "used_email_change_link"
   | "expired_email_change_link"
+  /** Thrown by the SDK, before any request, when a method needs a signed-in user. */
+  | "not_authenticated"
   // Keeps codes the server adds later assignable without losing autocomplete.
   | (string & {});
 
@@ -132,13 +140,21 @@ export type SyncHivePermissions = {
   policies: SyncHivePermissionPolicy[];
 };
 
-export type SyncHiveAccountStatus = "ENABLED" | "UNVERIFIED" | "DISABLED" | "REMOVED";
+export type SyncHiveAccountStatus =
+  | "DRAFT"
+  | "INVITED"
+  | "UNVERIFIED"
+  | "ENABLED"
+  | "DISABLED"
+  | "REMOVED";
 
 export type SyncHiveAccount = {
   /** Unique ID of the App User account. */
   hiveId: string;
+  accountType: SyncHiveAccountType;
+  /** Always null for anonymous accounts. */
   email: string | null;
-  /** RFC 3339 email verification timestamp. */
+  /** RFC 3339 email verification timestamp. Always null for anonymous accounts. */
   verifiedAt: string | null;
   status: SyncHiveAccountStatus;
 };
@@ -166,7 +182,10 @@ export type EmailChangeConfirmationResult = {
   requiresSignIn: true;
 };
 
-export type AccountDeletion = { currentPassword: string };
+export type AccountDeletion = {
+  /** Required for standard accounts. Anonymous accounts can be deleted without one. */
+  currentPassword?: string;
+};
 
 export type AppUserRole = {
   id: number;
@@ -177,6 +196,8 @@ export type AppUserRole = {
 export type AppUser = {
   /** Encoded account Hive ID, not a raw numeric ID or the owning Hive identifier. */
   hiveId: string;
+  /** PUBLIC is the Hive's shared public account. It can't be changed or removed. */
+  accountType: SyncHiveAccountType | "PUBLIC";
   /** Removed accounts are permanently unavailable and have no roles. */
   status: SyncHiveAccountStatus;
   /** Assignments visible in this App Registration's Scope. */
@@ -188,12 +209,18 @@ export type AppUserListParams = {
   /** Number of matching users to skip, default 0. Independent of top. */
   skip?: number;
   /**
-   * Filter by status using eq/ne with ENABLED, DISABLED, UNVERIFIED or REMOVED,
+   * Filter by status using eq/ne with DRAFT, INVITED, UNVERIFIED, ENABLED, DISABLED or REMOVED,
+   * by accountType using eq/ne with STANDARD, ANONYMOUS or PUBLIC, by hiveId using eq/ne,
    * or by case-insensitive contains(email,'text'). Combine with and/or and parentheses.
    * Double apostrophes to escape them; email search text is limited to 320 characters.
    * Role-member lists always exclude removed accounts.
    */
   filter?: string;
+  /**
+   * Comma-separated sort order by hiveId, email, accountType or status, each with optional asc or desc,
+   * e.g. "accountType asc,email desc". Defaults to email, then hiveId.
+   */
+  orderby?: string;
 };
 export type AppUserCollection = {
   value: AppUser[];
@@ -202,7 +229,12 @@ export type AppUserCollection = {
   /** Server-provided next-page URL. The SDK does not fetch it automatically. */
   nextLink?: string;
 };
-/** Delegated updates accept ENABLED or DISABLED; only Hive Admin management can set REMOVED. */
+export type AppUserCreate = { email: string };
+export type AppUserInvitation = {
+  /** The sign-up page linked from the invitation email. */
+  registrationPageUrl: string;
+};
+/** Use removeAppUser() to remove an account. */
 export type AppUserUpdate = { status: "ENABLED" | "DISABLED" };
 export type SyncHiveRoleAssignment = { id: number; name: string };
 

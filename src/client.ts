@@ -14,6 +14,8 @@ import type {
   AppUser,
   AppUserCollection,
   AppUserListParams,
+  AppUserCreate,
+  AppUserInvitation,
   AppUserUpdate,
   AppRoleCollection,
   AppRoleListParams,
@@ -177,6 +179,11 @@ export class SyncHiveClient {
     await this.auth.signInWithPassword(credentials);
   }
 
+  /** Creates a new anonymous account and signs in as it, replacing any stored session. Every call creates a new account. */
+  async signInAnonymously(): Promise<void> {
+    await this.auth.signInAnonymously();
+  }
+
   /** Registers the user and emails them a link to verificationPageUrl. They aren't signed in until completeRegistration(). */
   async signUpWithPassword(signUp: PasswordSignUp): Promise<void> {
     await this.auth.signUpWithPassword(signUp);
@@ -239,8 +246,8 @@ export class SyncHiveClient {
     return this.auth.confirmEmailChange(completion);
   }
 
-  /** Permanently deletes the signed-in account and signs the user out. */
-  async deleteAccount(request: AccountDeletion): Promise<void> {
+  /** Permanently deletes the signed-in account and signs the user out. Anonymous accounts need no password. */
+  async deleteAccount(request: AccountDeletion = {}): Promise<void> {
     await this.auth.deleteAccount(request);
   }
 
@@ -255,6 +262,25 @@ export class SyncHiveClient {
       `${this.authBaseUrl}/me`,
       { cache: "no-store" },
       managementError,
+    );
+  }
+
+  /** Creates a draft without sending an invitation. */
+  async createAppUser(input: AppUserCreate): Promise<AppUser> {
+    return this.managementRequest<AppUser>("/auth-users", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  /** Sends an invitation to a draft user or resends an existing invitation. */
+  async inviteAppUser(
+    accountHiveId: string,
+    invitation: AppUserInvitation,
+  ): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/invite`,
+      { method: "POST", body: JSON.stringify(invitation) },
     );
   }
 
@@ -283,6 +309,30 @@ export class SyncHiveClient {
     );
   }
 
+  async enableAppUser(accountHiveId: string): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/enable`,
+      { method: "POST" },
+    );
+  }
+
+  /** Disables the account and revokes its sessions and outstanding auth links. */
+  async disableAppUser(accountHiveId: string): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/disable`,
+      { method: "POST" },
+    );
+  }
+
+  /** Removes the account and returns its retained identity. */
+  async removeAppUser(accountHiveId: string): Promise<AppUser> {
+    return this.managementRequest<AppUser>(
+      `/auth-users/${encodeURIComponent(accountHiveId)}/remove`,
+      { method: "POST" },
+    );
+  }
+
+  /** @deprecated Use removeAppUser() instead. Both methods retain the account record. */
   async deleteAppUser(accountHiveId: string): Promise<void> {
     return this.managementRequest<void>(
       `/auth-users/${encodeURIComponent(accountHiveId)}`,
